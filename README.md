@@ -58,6 +58,23 @@ The collector is quiet on success. Leave it running and watch for the second car
 
 CPU and RAM sample every five seconds. A remote card becomes stale after 15 seconds. The page refreshes itself every five seconds and works without JavaScript. Start the host and collector again after reboot. Reuse the existing .env on subsequent launches.
 
+## Extend the dashboard
+
+### Add more computers
+
+Run the same collector command on each computer and give each a distinct `DESK_NAME`. Use the same host URL and token. The host currently accepts up to eight remote names and displays its own card alongside them. The name identifies the slot until the host restarts, so reuse a computer's name when reconnecting it. The laptop grid wraps additional cards into rows.
+
+### Add an agent or another quota source
+
+First confirm that the quota source reports the subscription's actual windows, percentages, and reset times. If Quota Desk supports the agent, check its local `/api/data` for the agent ID and the shape of its readings. In [dashboard.mjs](dashboard.mjs), add the ID to the allowlist in `updateQuotas()` and a display name to `graphics()`. If the agent is unsupported, add a Quota Desk integration or a local adapter that exposes the same quota shape. Each reading needs an agent ID, `checkedAt`, and a list of buckets with `label`, `remaining` on a 0?100 scale, and `resetsAt`. Preserve the provider's actual windows. Keep provider authentication and collection on the host and expose only the readings the display needs.
+
+### Add a hardware metric
+
+In [dashboard.mjs](dashboard.mjs), collect the metric in `sample()`, validate it in `validReading()`, and explicitly copy it into the remote snapshot in the POST handler. Render it in `graphics()`. Make new fields optional so older collectors and machines without the sensor still work. Compare the result with Task Manager or the source tool on a representative machine.
+
+- **Useful first additions** are short CPU and RAM trends to separate bursts from sustained load, and the top CPU process to explain busy machines. If you add process attribution, expose only executable names and percentages. Command lines and paths can contain private data.
+- **Local GPU and VRAM** are useful for local inference or GPU-heavy work. On Windows, start with the GPU engine and memory performance counters. Identify the adapter and engine you are displaying and report dedicated memory separately. Sample on a slower interval and measure the overhead on the host. Show unavailable when a counter is missing. [Microsoft GPU performance counters](https://learn.microsoft.com/en-us/windows/pix/timing-captures/timing-captures-overview#gpu-utilization-and-presentation-counters)
+
 ## License
 
 [MIT](LICENSE). Quota Desk is a separate project with its own license.
