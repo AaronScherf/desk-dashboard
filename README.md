@@ -49,3 +49,7 @@ node --env-file=.env dashboard.mjs collect http://192.168.1.10:4320
 The collector is quiet on success. Leave it running and watch for the second card. Use a unique name for each collector. If you get HTTP 401, confirm both sides are using the same .env. If Node reports an unknown option, check `node --version` and `where.exe node` in that shell.
 
 CPU and RAM sample every five seconds. A remote card becomes stale after 15 seconds. The page refreshes itself every five seconds and works without JavaScript. Start the host and collector again after reboot. Reuse the existing .env on subsequent launches.
+
+## License
+
+[MIT](LICENSE). Quota Desk is a separate project with its own license.
