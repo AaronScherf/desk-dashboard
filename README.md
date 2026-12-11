@@ -1,0 +1,51 @@
+﻿# Desk Dashboard
+
+See CPU and RAM from Windows laptops and AI quota readings on one tablet page. The dashboard is dependency-free and works with Node.js 22.13 or newer. Quota Desk is optional for hardware monitoring.
+
+## 1. Set up the host
+
+Choose the laptop that will serve the dashboard. Clone this repository there and open PowerShell in the clone. Confirm that `node --version` reports 22.13 or later. Use the official [Node.js Windows MSI](https://nodejs.org/en/download) for a system-wide installation. Version managers such as fnm require shell initialization in each new terminal.
+
+```powershell
+node dashboard.mjs
+```
+
+Open http://127.0.0.1:4320 to preview CPU and RAM. The first CPU sample can take five seconds. Stop the preview with Ctrl+C before starting the LAN listener.
+
+## 2. Add provider quotas (optional)
+
+Install [Quota Desk](https://github.com/isanchez-aguilar/quota-desk) separately on the host. The prototype used 0.1.2. Obtain it from the upstream repository and follow its setup instructions. In the data directory shown by `quota-desk data`, set `lan` to `false` and `nativeSessions` to `false` in `config.json` before starting it. Configure executable paths if the providers are installed outside PATH. Start Quota Desk and open http://127.0.0.1:4318.
+
+- **Codex** uses the signed-in Codex CLI. Confirm that Quota Desk's **Refresh Quotas** shows the windows for your account.
+- **Gemini via Antigravity** uses Google's signed-in [Antigravity CLI](https://antigravity.google/docs/cli/getting-started). Install `agy`, sign in with the same account as your IDE, and check the Gemini Models windows in Quota Desk.
+- **Claude Code** uses the terminal status-line feed. Follow the [Quota Desk status-line instructions](https://github.com/isanchez-aguilar/quota-desk#claude-code-status-line). If you already use a status line, chain the capture command from your existing script. Run a normal Claude turn and verify the card. A Zed Agent thread uses ACP and needs a separate bridge. The proof of concept is described in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+
+The dashboard reads cached quota snapshots from http://127.0.0.1:4318/api/data and shows source timestamps. It makes no provider requests. Keep Quota Desk local. Its own UI handles Codex and Antigravity refreshes, and Claude updates when its capture receives a reading.
+
+## 3. Open it on the tablet
+
+Find the host's IPv4 address with `ipconfig`. Use the address for the active Ethernet or Wi-Fi adapter. Generate a collector token once, then bind the dashboard to that address:
+
+```powershell
+$token = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+Set-Content -LiteralPath .env -Encoding ascii -Value "DESK_TOKEN=$token"
+$env:DESK_BIND = '192.168.1.10' # Replace with the host's LAN address.
+node --env-file=.env dashboard.mjs
+```
+
+Open http://192.168.1.10:4320 on the tablet, substituting the host address. The tablet's Wi-Fi must allow access to the host. If Windows Firewall blocks access, allow inbound TCP 4320 on the Private profile for the local subnet. Use a trusted LAN. The read-only page has no login and the collector token travels over HTTP. Keep .env private and out of Git.
+
+On Android, enable [Developer options → Stay awake](https://developer.android.com/studio/debug/dev-options) and leave the tablet plugged in. Optionally use [App pinning](https://support.google.com/android/answer/9455138) to keep the browser in view.
+
+## 4. Connect another laptop
+
+Clone the repo on the second laptop and privately copy the host's .env into that clone. Open PowerShell there and run:
+
+```powershell
+$env:DESK_NAME = 'Laptop B'
+node --env-file=.env dashboard.mjs collect http://192.168.1.10:4320
+```
+
+The collector is quiet on success. Leave it running and watch for the second card. Use a unique name for each collector. If you get HTTP 401, confirm both sides are using the same .env. If Node reports an unknown option, check `node --version` and `where.exe node` in that shell.
+
+CPU and RAM sample every five seconds. A remote card becomes stale after 15 seconds. The page refreshes itself every five seconds and works without JavaScript. Start the host and collector again after reboot. Reuse the existing .env on subsequent launches.
