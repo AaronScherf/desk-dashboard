@@ -1,6 +1,14 @@
-﻿# Desk Dashboard
+# Desk Dashboard
 
 See CPU and RAM from Windows laptops and AI quota readings on one tablet page. The dashboard is dependency-free and works with Node.js 22.13 or newer. Quota Desk is optional for hardware monitoring.
+
+## IDE and agent compatibility
+
+The dashboard collects CPU and RAM from Windows independently of your editor. The simplest portable setup is to run the supported command-line agents from a terminal. That works with Vim, IntelliJ, Zed, or no IDE, provided each CLI is installed and signed in and its account exposes the quota windows. Quota Desk supplies the provider integrations, so a different agent may need its own collector.
+
+The tested setup used Zed on Windows. Codex quota came from the signed-in Codex executable bundled with Zed. Gemini quota came from Google's standalone Antigravity CLI. Claude quota worked from a regular Claude Code terminal session using the status-line capture. For Claude Agent threads inside Zed, a local ACP bridge forwarded the thread's quota metadata without issuing an extra Claude request. That bridge is described in [IMPLEMENTATION.md](IMPLEMENTATION.md) and lives outside this repository.
+
+For another IDE, point Quota Desk at the supported executables you actually use. If the editor integration and CLI sign in separately, confirm they use the same account and quota pool. An embedded Claude integration may not run the terminal status line. In that case, use the CLI to populate the card or adapt the integration to forward its quota events if it exposes them.
 
 ## 1. Set up the host
 
