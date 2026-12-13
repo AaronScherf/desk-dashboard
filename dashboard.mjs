@@ -4,6 +4,8 @@ import { cpus, freemem, hostname, totalmem } from 'node:os';
 import { timingSafeEqual } from 'node:crypto';
 
 const interval = 5000;
+const trendDuration = 15 * 60 * 1000;
+const maxSamples = trendDuration / interval + 1;
 const hostName = process.env.DESK_NAME || hostname();
 const token = process.env.DESK_TOKEN || '';
 const remote = new Map();
@@ -89,18 +91,76 @@ function resetText(time) {
   return 'Resets in ' + (hours ? hours + 'h ' : '') + minutes % 60 + 'm';
 }
 
-function graphics(laptops, quotas, quotaOnline) {
+function isWeekly(bucket) {
+  return /\b(?:7\s*days?|weekly)\b/i.test(bucket.label);
+}
+
+function recordTrend(history, reading) {
+  const samples = history.get(reading.name) || [];
+  if (samples.length >= maxSamples) samples.shift();
+  samples.push({
+    time: reading.seenAt,
+    cpu: reading.cpu,
+    ram: 100 * reading.ramUsed / reading.ramTotal,
+  });
+  history.set(reading.name, samples);
+}
+
+function trendChart(samples, now) {
+  const cutoff = now - trendDuration;
+  const visible = samples.filter(sample => sample.time >= cutoff);
+  if (visible.length < 2) return '<p>Waiting for trend samples</p>';
+
+  function plot(metric) {
+    let previousTime = -Infinity;
+    return visible.map(sample => {
+      if (!Number.isFinite(sample[metric])) {
+        previousTime = -Infinity;
+        return '';
+      }
+      const x = 36 + 312 * (sample.time - cutoff) / trendDuration;
+      const y = 8 + 92 * (1 - sample[metric] / 100);
+      const command = sample.time - previousTime > interval * 3 ? 'M' : 'L';
+      previousTime = sample.time;
+      return command + x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+  }
+
+  return `<svg class="trend" viewBox="0 0 360 123" role="img" aria-label="CPU and RAM percent over the last 15 minutes">
+    <path d="M36 8H348 M36 54H348 M36 100H348" stroke="#4b5d68" fill="none"/>
+    <path d="${plot('cpu')}" stroke="#70d5bb" stroke-width="2.5" fill="none"/>
+    <path d="${plot('ram')}" stroke="#9bbcff" stroke-width="2.5" fill="none"/>
+    <g fill="#d1dce3" font-size="11">
+      <text x="0" y="12">100%</text><text x="8" y="58">50%</text><text x="16" y="104">0%</text>
+      <text x="36" y="119">15 min ago</text><text x="348" y="119" text-anchor="end">Now</text>
+    </g>
+  </svg><small><span class="cpu-key">CPU</span> &nbsp; <span class="ram-key">RAM</span></small>`;
+}
+
+function graphics(laptops, quotas, quotaOnline, history, selected) {
   const names = { claude: 'Claude Code', codex: 'Codex', agy: 'Gemini via Antigravity' };
   const gib = bytes => (bytes / 1073741824).toFixed(1);
   const clock = time => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const now = Date.now();
   const devices = laptops.map(({ name, cpu, ramUsed, ramTotal, seenAt }) => {
-    const freshness = Date.now() - seenAt > 15000 ? 'Stale, last seen ' : 'Updated ';
-    return `<article><h2>${escapeHtml(name)}</h2>${graphic('CPU used', cpu)}${graphic('RAM used (' + gib(ramUsed) + ' / ' + gib(ramTotal) + ' GiB)', 100 * ramUsed / ramTotal)}<small>${freshness}${clock(seenAt)}</small></article>`;
+    if (name !== hostName && now - seenAt > 15000) {
+      return `<article><h2>${escapeHtml(name)}</h2><strong>Offline</strong><small>Last seen ${escapeHtml(new Date(seenAt).toLocaleString())}</small></article>`;
+    }
+    const showTrend = selected.has(name);
+    const next = new Set(selected);
+    if (showTrend) next.delete(name);
+    else next.add(name);
+    const query = new URLSearchParams([...next].map(device => ['trend', device]));
+    const bars = graphic('CPU used', cpu) +
+      graphic('RAM used (' + gib(ramUsed) + ' / ' + gib(ramTotal) + ' GiB)', 100 * ramUsed / ramTotal);
+    const content = showTrend ? trendChart(history.get(name) || [], now) : bars;
+    const toggle = `<a class="toggle" href="/${query.size ? '?' + escapeHtml(query.toString()) : ''}" aria-label="Show ${showTrend ? 'bars' : 'trend'} for ${escapeHtml(name)}">${showTrend ? 'Bars' : 'Trend'}</a>`;
+    return `<article><div class="device-heading"><h2>${escapeHtml(name)}</h2>${toggle}</div>${content}<small>Updated ${clock(seenAt)}</small></article>`;
   });
   if (devices.length === 1) devices.push('<article><h2>Second laptop</h2><p>Waiting for collector</p></article>');
   const limits = Object.entries(names).map(([agent, name]) => {
     const quota = quotas.find(item => item.agent === agent);
-    const readings = quota ? quota.buckets.map(bucket =>
+    const readings = quota ? [...quota.buckets].sort((a, b) => Number(isWeekly(a)) - Number(isWeekly(b))).map(bucket =>
       graphic(bucket.label, bucket.remaining, true) + `<small>${resetText(bucket.resetsAt)}</small>`).join('') +
       `<p><small>Read ${new Date(quota.checkedAt).toLocaleString()}</small></p>` : '<p>No reading yet</p>';
     return `<article><h2>${name}</h2>${readings}</article>`;
@@ -112,6 +172,7 @@ function graphics(laptops, quotas, quotaOnline) {
 async function runServer() {
   const page = await readFile(new URL('./index.html', import.meta.url), 'utf8');
   const quotaUrl = new URL('/api/data', process.env.QUOTA_DESK_URL || 'http://127.0.0.1:4318');
+  const history = new Map();
   let quotas = [];
   let quotaOnline = false;
 
@@ -131,8 +192,12 @@ async function runServer() {
     }
   }
 
-  sample();
-  setInterval(sample, interval);
+  function sampleHost() {
+    sample();
+    recordTrend(history, local);
+  }
+  sampleHost();
+  setInterval(sampleHost, interval);
   void updateQuotas();
   setInterval(updateQuotas, interval);
 
@@ -142,7 +207,14 @@ async function runServer() {
         'x-content-type-options': 'nosniff' });
       response.end(body);
     };
-    if (request.method === 'GET' && request.url.split('?', 1)[0] === '/') return send(200, page.replace('<!-- dashboard content -->', () => graphics([local, ...remote.values()], quotas, quotaOnline)), 'text/html; charset=utf-8');
+    const [path, query] = request.url.split('?', 2);
+    if (request.method === 'GET' && path === '/') {
+      const laptops = [local, ...remote.values()];
+      const requested = new Set(new URLSearchParams(query).getAll('trend'));
+      const selected = new Set(laptops.map(laptop => laptop.name).filter(name => requested.has(name)));
+      const content = graphics(laptops, quotas, quotaOnline, history, selected);
+      return send(200, page.replace('<!-- dashboard content -->', () => content), 'text/html; charset=utf-8');
+    }
     if (request.method === 'GET' && request.url === '/api/dashboard') {
       return send(200, JSON.stringify({ laptops: [local, ...remote.values()], quotas, quotaOnline }));
     }
@@ -158,7 +230,9 @@ async function runServer() {
       if (!validReading(reading)) return send(400, '{}');
       if (!remote.has(reading.name) && remote.size >= 8) return send(409, '{}');
       const { name, cpu, ramTotal, ramUsed } = reading;
-      remote.set(name, { name, cpu, ramTotal, ramUsed, seenAt: Date.now() });
+      const snapshot = { name, cpu, ramTotal, ramUsed, seenAt: Date.now() };
+      remote.set(name, snapshot);
+      recordTrend(history, snapshot);
       return send(204);
     } catch {
       if (!response.headersSent) send(400, '{}');

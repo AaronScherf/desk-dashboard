@@ -43,7 +43,7 @@ node --env-file=.env dashboard.mjs
 
 Open http://192.168.1.10:4320 on the tablet, substituting the host address. The tablet's Wi-Fi must allow access to the host. If Windows Firewall blocks access, allow inbound TCP 4320 on the Private profile for the local subnet. Use a trusted LAN. The read-only page has no login and the collector token travels over HTTP. Keep .env private and out of Git.
 
-On Android, enable [Developer options → Stay awake](https://developer.android.com/studio/debug/dev-options) and leave the tablet plugged in. Optionally use [App pinning](https://support.google.com/android/answer/9455138) to keep the browser in view.
+On Android, enable [Developer options â†’ Stay awake](https://developer.android.com/studio/debug/dev-options) and leave the tablet plugged in. Optionally use [App pinning](https://support.google.com/android/answer/9455138) to keep the browser in view.
 
 ## 4. Connect another laptop
 
@@ -56,7 +56,34 @@ node --env-file=.env dashboard.mjs collect http://192.168.1.10:4320
 
 The collector is quiet on success. Leave it running and watch for the second card. Use a unique name for each collector. If you get HTTP 401, confirm both sides are using the same .env. If Node reports an unknown option, check `node --version` and `where.exe node` in that shell.
 
-CPU and RAM sample every five seconds. A remote card becomes stale after 15 seconds. The page refreshes itself every five seconds and works without JavaScript. Start the host and collector again after reboot. Reuse the existing .env on subsequent launches.
+CPU and RAM sample every five seconds. After 15 seconds without a report, a remote card shows **Offline** and its last contact time. Measurements return automatically when the collector reconnects. The page refreshes itself every five seconds and works without JavaScript. For manual installations, restart the services after reboot. Reuse the existing .env on subsequent launches.
+
+## Read the dashboard
+
+Each laptop starts in **Bars** view. Select **Trend** to see CPU and RAM over the last 15 minutes. Each laptop can use a different view. Bookmark the resulting URL to keep your choices. The host keeps up to 181 samples per laptop in memory. Charts build up after launch and reset when the host restarts.
+
+Quota cards show remaining capacity, with the short window above the weekly window. Check the reading timestamp when a provider has been idle.
+
+## Optional Windows login tasks
+
+Stop any manually started instance of the same role first. Run these commands from a local checkout in Windows PowerShell, replacing the example address and Quota Desk checkout path. Use a stable LAN address. The host and collector both need their .env files. Keep the checkout in place after setup.
+
+On the host, run:
+
+```powershell
+.\startup.ps1 -Role Host -Address 192.168.1.10
+.\startup.ps1 -Role QuotaDesk -QuotaDeskPath C:\tools\quota-desk
+```
+
+On the second computer, run:
+
+```powershell
+.\startup.ps1 -Role Collector -Address 192.168.1.10 -Name 'Laptop B'
+```
+
+Each task starts immediately and at that user's sign-in, runs with limited privileges on AC or battery, ignores duplicate task starts, and retries a failed process up to ten times at one-minute intervals. The background launcher waits for Node. Closing the installation terminal is safe. The tasks require a signed-in user and a running Windows Task Scheduler. Network failures during collection are retried by the collector every five seconds.
+
+Check status with `Get-ScheduledTask -TaskName 'Desk Dashboard - *'`. To stop and remove one task, run `.\startup.ps1 -Role Collector -Remove`, substituting Host or QuotaDesk as appropriate. Remove the task before changing the address or moving the checkout, then reinstall it. The dashboard forgets remote names after restart until each collector sends a reading.
 
 ## Extend the dashboard
 
@@ -72,7 +99,7 @@ First confirm that the quota source reports the subscription's actual windows, p
 
 In [dashboard.mjs](dashboard.mjs), collect the metric in `sample()`, validate it in `validReading()`, and explicitly copy it into the remote snapshot in the POST handler. Render it in `graphics()`. Make new fields optional so older collectors and machines without the sensor still work. Compare the result with Task Manager or the source tool on a representative machine.
 
-- **Useful first additions** are short CPU and RAM trends to separate bursts from sustained load, and the top CPU process to explain busy machines. If you add process attribution, expose only executable names and percentages. Command lines and paths can contain private data.
+- **Top CPU process** can help explain busy machines. If you add process attribution, expose only executable names and percentages. Command lines and paths can contain private data.
 - **Local GPU and VRAM** are useful for local inference or GPU-heavy work. On Windows, start with the GPU engine and memory performance counters. Identify the adapter and engine you are displaying and report dedicated memory separately. Sample on a slower interval and measure the overhead on the host. Show unavailable when a counter is missing. [Microsoft GPU performance counters](https://learn.microsoft.com/en-us/windows/pix/timing-captures/timing-captures-overview#gpu-utilization-and-presentation-counters)
 
 ## License

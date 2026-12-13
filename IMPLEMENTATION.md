@@ -1,4 +1,4 @@
-﻿# Implementation summary
+ï»¿# Implementation summary
 
 The project started as a search for a free dashboard for two Windows laptops and a tablet. Quota Desk already provided the provider integrations. This repo supplies the Windows hardware collector and a tablet view that reads the quota snapshots over loopback.
 
@@ -16,4 +16,8 @@ The project started as a search for a free dashboard for two Windows laptops and
 - The second laptop initially picked up Node 12. The newer fnm installation was active only in its initialized shell. A system-wide Node upgrade resolved the issue, and the owner confirmed both laptops appeared.
 - The host served the page over Ethernet and the tablet reached it over Wi-Fi. The owner confirmed that Android's keep-awake setup worked.
 
-The prototype verified a live host with all three quota sources, registration of a synthetic collector, and rejection of unauthenticated collector submissions. The owner later verified the actual two-laptop display and tablet. A side-by-side Task Manager accuracy comparison and sustained resource measurements remain unrecorded. Startup is manual.
+The prototype verified a live host with all three quota sources, registration of a synthetic collector, and rejection of unauthenticated collector submissions. The owner later verified the actual two-laptop display and tablet. A side-by-side Task Manager accuracy comparison and sustained resource measurements remain unrecorded. The optional Windows login tasks run the host, collector and Quota Desk under the signed-in user. Both host tasks were observed running. The second laptop sent fresh readings after the collector setup. A reboot and forced crash recovery remain untested.
+
+## Display updates
+
+The server now renders independent 15-minute CPU and RAM charts for each laptop. The selected views travel in the page URL, so the tablet can refresh without client-side scripting. An isolated collector test verified that stale measurements disappear after 15 seconds and return when the collector reconnects. The host keeps rendering its own metrics and quotas while a remote laptop is offline.

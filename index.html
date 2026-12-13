@@ -10,9 +10,12 @@
 body{margin:0 auto;padding:1.4rem;max-width:64rem} h1{margin:.2rem 0 1rem} h2{font-size:1rem;margin:0 0 .75rem} p{margin:.45rem 0}
 section{display:grid;gap:1rem;margin-bottom:1rem} #laptops{grid-template-columns:repeat(2,minmax(0,1fr))} #quotas{grid-template-columns:repeat(3,minmax(0,1fr))}
 article{padding:1rem;background:#1a2833;border:1px solid #334652;border-radius:.7rem}
-small{color:#b4c6cf}
-
-small{display:block;margin-top:.25rem}
+small{color:#b4c6cf;display:block;margin-top:.25rem}
+.device-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}
+.toggle{display:inline-block;padding:.3rem .65rem;border:1px solid #547186;border-radius:.4rem;color:#e0f2ff;font-size:.8rem;text-decoration:none}
+.trend{display:block;width:100%;height:auto}
+.cpu-key{color:#70d5bb}
+.ram-key{color:#9bbcff}
 @media(max-width:660px){#quotas{grid-template-columns:1fr}body{padding:.8rem}}
 @media(max-width:420px){#laptops{grid-template-columns:1fr}}
 </style>
