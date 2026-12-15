@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { cpus, freemem, hostname, totalmem } from 'node:os';
@@ -201,7 +202,17 @@ async function runServer() {
   void updateQuotas();
   setInterval(updateQuotas, interval);
 
+  const address = process.env.DESK_BIND || '127.0.0.1';
+  const subnet = address.endsWith('.*') ? address.slice(0, -1) : null;
+  if (subnet && (!isIPv4(subnet + '0') || !/^(?:10|192[.]168|172[.](?:1[6-9]|2[0-9]|3[01]))[.]/.test(subnet))) {
+    throw new Error('Wildcard binding requires a private IPv4 subnet.');
+  }
   const server = createServer(async (request, response) => {
+    if (subnet && (!request.socket.localAddress.startsWith(subnet) ||
+                   !request.socket.remoteAddress.startsWith(subnet))) {
+      response.writeHead(403).end();
+      return;
+    }
     const send = (status, body, type = 'application/json') => {
       response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store',
         'x-content-type-options': 'nosniff' });
@@ -238,9 +249,10 @@ async function runServer() {
       if (!response.headersSent) send(400, '{}');
     }
   });
-  const address = process.env.DESK_BIND || '127.0.0.1';
   const port = Number(process.env.DESK_PORT || 4320);
-  server.listen(port, address, () => console.log('Desk dashboard: http://' + address + ':' + port));
+  server.listen(port, subnet ? '0.0.0.0' : address, () => {
+    console.log('Desk dashboard listening on ' + address + ':' + port);
+  });
 }
 
 const [mode, destination] = process.argv.slice(2);

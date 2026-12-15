@@ -32,18 +32,24 @@ The dashboard reads cached quota snapshots from http://127.0.0.1:4318/api/data a
 
 ## 3. Open it on the tablet
 
-Find the host's IPv4 address with `ipconfig`. Use the address for the active Ethernet or Wi-Fi adapter. Generate a collector token once, then bind the dashboard to that address:
+Run `hostname` and `ipconfig` on the host. In this example the computer is named **workstation** and both network adapters use the private range **192.168.1.x** with mask **255.255.255.0**. Substitute your own name and range throughout. Generate a token only on first setup. If you already have .env, skip the first two lines.
 
 ```powershell
 $token = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 Set-Content -LiteralPath .env -Encoding ascii -Value "DESK_TOKEN=$token"
-$env:DESK_BIND = '192.168.1.10' # Replace with the host's LAN address.
+$env:DESK_BIND = '192.168.1.*'
 node --env-file=.env dashboard.mjs
 ```
 
-Open http://192.168.1.10:4320 on the tablet, substituting the host address. The tablet's Wi-Fi must allow access to the host. If Windows Firewall blocks access, allow inbound TCP 4320 on the Private profile for the local subnet. Use a trusted LAN. The read-only page has no login and the collector token travels over HTTP. Keep .env private and out of Git.
+Open http://workstation.local:4320 on the tablet and bookmark it. The tablet's Wi-Fi must allow access to the host. If Windows Firewall blocks access, allow inbound TCP 4320 on the Private profile for the local subnet. Use a trusted LAN. The read-only page has no login and the collector token travels over HTTP. Keep .env private and out of Git.
 
-On Android, enable [Developer options â†’ Stay awake](https://developer.android.com/studio/debug/dev-options) and leave the tablet plugged in. Optionally use [App pinning](https://support.google.com/android/answer/9455138) to keep the browser in view.
+On Android, enable [Developer options Ã¢â€ â€™ Stay awake](https://developer.android.com/studio/debug/dev-options) and leave the tablet plugged in. Optionally use [App pinning](https://support.google.com/android/answer/9455138) to keep the browser in view.
+
+### Switching between Ethernet and Wi-Fi
+
+The wildcard host setting accepts requests only when both the destination and client IPv4 addresses match the selected private /24 range. It listens across interfaces so a newly connected adapter can take over. For a single fixed interface, use its exact IPv4 address instead. Keep Windows Firewall scoped to trusted private networks, especially if you travel to another network using the same range.
+
+Test the hostname from the tablet and each collector. Local name resolution depends on the network and device. If `.local` fails, use a stable DNS name provided by your router that follows the active interface. A numeric address works for diagnosis but bookmarks pointing to the old IP cannot follow a change. After switching adapters, cached addresses may take time to expire. The tablet keeps the latest cards visible and retries failed requests when JavaScript is available. Without scripting, the page uses a five-second HTML refresh and may require a manual reload after a disconnect.
 
 ## 4. Connect another laptop
 
@@ -51,7 +57,7 @@ Clone the repo on the second laptop and privately copy the host's .env into that
 
 ```powershell
 $env:DESK_NAME = 'Laptop B'
-node --env-file=.env dashboard.mjs collect http://192.168.1.10:4320
+node --env-file=.env dashboard.mjs collect http://workstation.local:4320
 ```
 
 The collector is quiet on success. Leave it running and watch for the second card. Use a unique name for each collector. If you get HTTP 401, confirm both sides are using the same .env. If Node reports an unknown option, check `node --version` and `where.exe node` in that shell.
@@ -66,24 +72,30 @@ Quota cards show remaining capacity, with the short window above the weekly wind
 
 ## Optional Windows login tasks
 
-Stop any manually started instance of the same role first. Run these commands from a local checkout in Windows PowerShell, replacing the example address and Quota Desk checkout path. Use a stable LAN address. The host and collector both need their .env files. Keep the checkout in place after setup.
+Stop any manually started instance of the same role first. Run these commands from a local checkout in Windows PowerShell, replacing the example address and Quota Desk checkout path. Use a shared private subnet for the host and a resolvable hostname for the collector. The host and collector both need their .env files. Keep the checkout in place after setup.
 
 On the host, run:
 
 ```powershell
-.\startup.ps1 -Role Host -Address 192.168.1.10
+.\startup.ps1 -Role Host -Address '192.168.1.*'
 .\startup.ps1 -Role QuotaDesk -QuotaDeskPath C:\tools\quota-desk
 ```
 
 On the second computer, run:
 
 ```powershell
-.\startup.ps1 -Role Collector -Address 192.168.1.10 -Name 'Laptop B'
+.\startup.ps1 -Role Collector -Address workstation.local -Name 'Laptop B'
 ```
 
 Each task starts immediately and at that user's sign-in, runs with limited privileges on AC or battery, ignores duplicate task starts, and retries a failed process up to ten times at one-minute intervals. The background launcher waits for Node. Closing the installation terminal is safe. The tasks require a signed-in user and a running Windows Task Scheduler. Network failures during collection are retried by the collector every five seconds.
 
 Check status with `Get-ScheduledTask -TaskName 'Desk Dashboard - *'`. To stop and remove one task, run `.\startup.ps1 -Role Collector -Remove`, substituting Host or QuotaDesk as appropriate. Remove the task before changing the address or moving the checkout, then reinstall it. The dashboard forgets remote names after restart until each collector sends a reading.
+
+### Upgrading an existing Windows installation
+
+Update the checkout on both PCs, preserving the local .env. For a manual copy, include `DashboardLauncher.cs`, `startup.ps1`, `dashboard.mjs` and `index.html`. Run the updated installer with `-Remove` for each installed role before rerunning its setup command above. Keep Quota Desk's data directory in place. Replacing the host process clears the in-memory trend graphs.
+
+The installer uses the Windows .NET Framework C# compiler to build a local Windows application. Task Scheduler runs it directly, and the launcher starts Node without creating a console. No PowerShell window needs to stay open. The launched binary is ignored by Git. Provider tools can still launch separate processes.
 
 ## Extend the dashboard
 
@@ -93,7 +105,7 @@ Run the same collector command on each computer and give each a distinct `DESK_N
 
 ### Add an agent or another quota source
 
-First confirm that the quota source reports the subscription's actual windows, percentages, and reset times. If Quota Desk supports the agent, check its local `/api/data` for the agent ID and the shape of its readings. In [dashboard.mjs](dashboard.mjs), add the ID to the allowlist in `updateQuotas()` and a display name to `graphics()`. If the agent is unsupported, add a Quota Desk integration or a local adapter that exposes the same quota shape. Each reading needs an agent ID, `checkedAt`, and a list of buckets with `label`, `remaining` on a 0?100 scale, and `resetsAt`. Preserve the provider's actual windows. Keep provider authentication and collection on the host and expose only the readings the display needs.
+First confirm that the quota source reports the subscription's actual windows, percentages, and reset times. If Quota Desk supports the agent, check its local `/api/data` for the agent ID and the shape of its readings. In [dashboard.mjs](dashboard.mjs), add the ID to the allowlist in `updateQuotas()` and a display name to `graphics()`. If the agent is unsupported, add a Quota Desk integration or a local adapter that exposes the same quota shape. Each reading needs an agent ID, `checkedAt`, and a list of buckets with `label`, `remaining` on a 0 to 100 scale, and `resetsAt`. Preserve the provider's actual windows. Keep provider authentication and collection on the host and expose only the readings the display needs.
 
 ### Add a hardware metric
 

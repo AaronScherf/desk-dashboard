@@ -1,4 +1,4 @@
-ï»¿# Implementation summary
+Ã¯Â»Â¿# Implementation summary
 
 The project started as a search for a free dashboard for two Windows laptops and a tablet. Quota Desk already provided the provider integrations. This repo supplies the Windows hardware collector and a tablet view that reads the quota snapshots over loopback.
 
@@ -21,3 +21,9 @@ The prototype verified a live host with all three quota sources, registration of
 ## Display updates
 
 The server now renders independent 15-minute CPU and RAM charts for each laptop. The selected views travel in the page URL, so the tablet can refresh without client-side scripting. An isolated collector test verified that stale measurements disappear after 15 seconds and return when the collector reconnects. The host keeps rendering its own metrics and quotas while a remote laptop is offline.
+
+## Moving between network adapters
+
+Binding the server to a single Ethernet address caused a restart to fail after the host moved to Wi-Fi. The host now supports an explicit private /24 range and collectors can target a hostname. The tablet retries page reads and retains the last server-rendered graphics. On the host, a local-name request succeeded and an out-of-range loopback request was rejected. Actual roaming and tablet name resolution need verification on each network.
+
+The original scheduled tasks ran PowerShell in hidden mode. The Windows launcher now starts Node without a console. The host and Quota Desk processes were verified under that launcher. The source of every intermittent popup was never established.

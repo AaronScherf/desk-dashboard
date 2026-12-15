@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="5">
+<noscript><meta http-equiv="refresh" content="5"></noscript>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Desk dashboard</title>
 <style>
@@ -22,6 +22,24 @@ small{color:#b4c6cf;display:block;margin-top:.25rem}
 </head>
 <body>
 <h1>Desk dashboard</h1>
-<!-- dashboard content -->
+<p id="connection" role="status"></p>
+<main id="cards"><!-- dashboard content --></main>
+<script>
+// Keep the last server-rendered cards visible through a network handoff.
+function refreshCards() {
+  var request = new XMLHttpRequest();
+  request.open('GET', window.location.href);
+  request.responseType = 'document';
+  request.timeout = 4500;
+  request.onloadend = function () {
+    var cards = request.status === 200 && request.response && request.response.getElementById('cards');
+    if (cards) document.getElementById('cards').innerHTML = cards.innerHTML;
+    document.getElementById('connection').textContent = cards ? '' : 'Disconnected. Showing last readings. Retrying?';
+    setTimeout(refreshCards, 5000);
+  };
+  request.send();
+}
+setTimeout(refreshCards, 5000);
+</script>
 </body>
 </html>
