@@ -117,3 +117,5 @@ In [dashboard.mjs](dashboard.mjs), collect the metric in `sample()`, validate it
 ## License
 
 [MIT](LICENSE). Quota Desk is a separate project with its own license.
+
+Use the **Fullscreen** button to hide browser tabs and the address bar on compatible browsers. Tap **Exit fullscreen** or use the browser exit gesture to restore them. Entering fullscreen requires a tap, and it may need enabling again after reopening the page.

@@ -21,25 +21,55 @@ small{color:#b4c6cf;display:block;margin-top:.25rem}
 </style>
 </head>
 <body>
-<h1>Desk dashboard</h1>
+<header class="device-heading"><h1>Desk dashboard</h1><button id="fullscreen" class="toggle" type="button" hidden>Fullscreen</button></header>
+<p id="fullscreen-status" role="status"></p>
 <p id="connection" role="status"></p>
 <main id="cards"><!-- dashboard content --></main>
 <script>
+var fullscreenButton = document.getElementById('fullscreen');
+if (document.documentElement.requestFullscreen && document.exitFullscreen) {
+  fullscreenButton.hidden = false;
+  fullscreenButton.onclick = function () {
+    var action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    if (action && action.catch) action.catch(function () {
+      document.getElementById('fullscreen-status').textContent = 'Fullscreen unavailable in this browser.';
+    });
+  };
+  document.addEventListener('fullscreenchange', function () {
+    fullscreenButton.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    document.getElementById('fullscreen-status').textContent = '';
+  });
+}
+// Keep trend toggles in the same document so fullscreen stays active.
+document.getElementById('cards').onclick = function (event) {
+  var link = event.target.closest && event.target.closest('a.toggle');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  window.history.pushState(null, '', link.href);
+  refreshCards();
+};
+
 // Keep the last server-rendered cards visible through a network handoff.
+var refreshTimer;
+var refreshGeneration = 0;
 function refreshCards() {
+  clearTimeout(refreshTimer);
+  var generation = ++refreshGeneration;
   var request = new XMLHttpRequest();
   request.open('GET', window.location.href);
   request.responseType = 'document';
   request.timeout = 4500;
   request.onloadend = function () {
+    if (generation !== refreshGeneration) return;
     var cards = request.status === 200 && request.response && request.response.getElementById('cards');
     if (cards) document.getElementById('cards').innerHTML = cards.innerHTML;
     document.getElementById('connection').textContent = cards ? '' : 'Disconnected. Showing last readings. Retrying?';
-    setTimeout(refreshCards, 5000);
+    refreshTimer = setTimeout(refreshCards, 5000);
   };
   request.send();
 }
-setTimeout(refreshCards, 5000);
+window.addEventListener('popstate', refreshCards);
+refreshTimer = setTimeout(refreshCards, 5000);
 </script>
 </body>
 </html>
